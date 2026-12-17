@@ -1,18 +1,20 @@
 # Fe MVS port
 
 Build with Fe master
-[`5cebf09af44eaaf5e81302eecff01d519bf48f7b`](https://github.com/argotorg/fe/commit/5cebf09af44eaaf5e81302eecff01d519bf48f7b),
+[`cbd38d4e24457ad210cdcdd914631b5382b67d01`](https://github.com/argotorg/fe/commit/cbd38d4e24457ad210cdcdd914631b5382b67d01),
 with the Sonatina revision its Cargo dependencies pin,
-`5a44318d34c0701eaedf9e3485d5241459820cbb`. No compiler patches are applied.
+`6fa8987147f8c4bc8d3ac0b13fc052a769be4234`. No compiler patches are applied.
 Master contains the ABI metadata fix from
 [Fe #1807](https://github.com/argotorg/fe/pull/1807), which keeps built-in
-errors implicit so ethers can load generated ABIs, and `core::hint::black_box`
-from [Fe #1808](https://github.com/argotorg/fe/pull/1808). Use the explicit
-compiler path; an installed Fe release may use a different API.
+errors implicit so ethers can load generated ABIs, `core::hint::black_box`
+from [Fe #1808](https://github.com/argotorg/fe/pull/1808), stricter effect
+access checking, and zero-copy `CalldataBytesView` (`ref` bindings in `recv`
+arms). Use the explicit compiler path; an installed Fe release may use a
+different API.
 
 ```sh
 git clone https://github.com/argotorg/fe.git /tmp/fe-v3-master
-git -C /tmp/fe-v3-master checkout 5cebf09af44eaaf5e81302eecff01d519bf48f7b
+git -C /tmp/fe-v3-master checkout cbd38d4e24457ad210cdcdd914631b5382b67d01
 (cd /tmp/fe-v3-master && cargo build --release --locked -p fe)
 
 # From this repository, using Yarn 1.22.22:
@@ -25,9 +27,11 @@ yarn tsc --noEmit
 
 The bridge builds 31 Fe artifacts with size optimization (`FE_OPTIMIZE=s`).
 The Fe-backed Hardhat suite uses Osaka and enforces the contract size limit.
-Runtime sizes are 15,415 bytes for UniswapV3Pool, 15,471 for the mock pool,
-17,142 for the factory, and 2,733 for OracleTest, all below the 24,576-byte
-EIP-170 limit.
+Runtime sizes (`-Os`) are 14,777 bytes for UniswapV3Pool, 14,895 for the mock
+pool, 16,552 for the factory, and 2,560 for OracleTest, all well below the
+24,576-byte EIP-170 limit (vs `solc` 22,142 / 22,316 / 24,535 / 5,580). With
+`FE_OPTIMIZE=2`, runtime sizes are 15,073 bytes for UniswapV3Pool and 16,877
+for the factory.
 
 The full Fe-backed suite passes: **1,061 passing, 20 pending, zero failing**.
 The 20 pending cases are also pending in the Solidity suite. The 75 gas cost
@@ -42,7 +46,8 @@ invariant fails).
 
 ## Master API changes
 
-The port follows these library changes since the October 16 checkpoint:
+The port follows these library and language changes since the October 16
+checkpoint:
 
 - `Address.inner` is private. Words are read with `word()`; masked words become
   addresses with `Address::from_word_truncate`, which matches Solidity's
@@ -50,6 +55,12 @@ The port follows these library changes since the October 16 checkpoint:
 - `timestamp()` returns a `Timestamp`, read with `as_seconds()`, and call and
   create values are `Wei`.
 - Memory offsets and lengths are `usize`.
+- Effect clauses are narrowed so functions do not request `mut Evm` alongside
+  storage (`Log` for events, pure `std::evm::keccak256` and `revert_bytes`,
+  `Ctx` for timestamps, and returning `MemBuffer` before calling
+  `evm.return_data`).
+- Callback `recv` arms bind `ref data` (`CalldataBytesView`) to read callback
+  payloads directly from calldata without copying into owned `Bytes`.
 
 ## Current MVS syntax
 

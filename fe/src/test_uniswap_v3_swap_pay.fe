@@ -111,7 +111,7 @@ pub contract TestUniswapV3SwapPay uses (ctx: Ctx, evm: mut Evm) {
                 )
         }
 
-        UniswapV3SwapCallback { amount0Delta, amount1Delta, data }
+        UniswapV3SwapCallback { amount0Delta, amount1Delta, ref data }
         uses (ctx, mut evm)
         {
             assert(data.len() >= 96)

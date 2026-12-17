@@ -1,5 +1,5 @@
 use std::evm::encode_abi_payload
-use std::evm::{Address, Evm}
+use std::evm::{Address, keccak256}
 use super::fixed_point_128::Q128
 use super::full_math::mul_div
 use super::liquidity_math::add_delta
@@ -18,14 +18,12 @@ fn checked_int24_word(_ value: i256) -> u256 {
 }
 
 #[arithmetic(unchecked)]
-pub fn position_key(owner: Address, tick_lower: i256, tick_upper: i256) -> u256
-uses (evm: mut Evm)
-{
+pub fn position_key(owner: Address, tick_lower: i256, tick_upper: i256) -> u256 {
     let word = (owner.word() << 96)
         | (checked_int24_word(tick_lower) << 72)
         | (checked_int24_word(tick_upper) << 48)
     let ptr = encode_abi_payload((word,))
-    evm.keccak256(data: ptr.span().head(26))
+    keccak256(ptr.span().head(26))
 }
 
 /// The four words of a Solidity position entry. Keeping liquidity in a full

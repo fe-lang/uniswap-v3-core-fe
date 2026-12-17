@@ -4,7 +4,7 @@ use std::evm::packed::encode_packed
 use std::evm::encode_abi_payload
 use core::ptr::MemBuffer
 use std::evm::ops::signextend
-use std::evm::{Address, Call, Ctx, Evm, Log, RawOps, bubble_last_revert, Wei}
+use std::evm::{Address, Call, Ctx, Evm, Log, RawOps, bubble_last_revert, revert_bytes, Wei}
 use super::libraries::fixed_point_128::Q128
 use super::libraries::fixed_point_96::Q96
 use super::libraries::full_math::{mul_div, mul_div_rounding_up}
@@ -175,31 +175,28 @@ fn decode_int16_word(_ word: u256) -> i256 {
 }
 
 #[arithmetic(unchecked)]
-fn require_msg(_ evm: mut Evm, condition: bool, code: u256, len: u256) {
+fn require_msg(condition: bool, code: u256, len: u256) {
     if !condition {
         let out = encode_packed(
             (0x08c379a0 as u32, (32) as u256, (len) as u256, (code) as u256),
         )
-        evm.revert(data: out.span().head(100))
+        revert_bytes(out.span().head(100))
     }
 }
 
 #[arithmetic(unchecked)]
-fn check_ticks(_ evm: mut Evm, tick_lower: i256, tick_upper: i256) {
+fn check_ticks(tick_lower: i256, tick_upper: i256) {
     require_msg(
-        mut evm,
         condition: tick_lower < tick_upper,
         code: MSG_TLU,
         len: 3,
     )
     require_msg(
-        mut evm,
         condition: tick_lower >= MIN_TICK,
         code: MSG_TLM,
         len: 3,
     )
     require_msg(
-        mut evm,
         condition: tick_upper <= MAX_TICK,
         code: MSG_TUM,
         len: 3,
@@ -207,8 +204,8 @@ fn check_ticks(_ evm: mut Evm, tick_lower: i256, tick_upper: i256) {
 }
 
 #[arithmetic(unchecked)]
-fn check_unlocked(_ evm: mut Evm, _ unlocked: bool) {
-    require_msg(mut evm, condition: unlocked, code: MSG_LOK, len: 3)
+fn check_unlocked(_ unlocked: bool) {
+    require_msg(condition: unlocked, code: MSG_LOK, len: 3)
 }
 
 #[arithmetic(unchecked)]
@@ -361,9 +358,9 @@ fn modify_position(
     liquidity_delta: i128,
     pool_config: u256,
 ) -> (u256, u256)
-uses (evm: mut Evm, store: mut PoolStore)
+uses (ctx: Ctx, store: mut PoolStore)
 {
-    check_ticks(mut evm, tick_lower, tick_upper: tick_upper)
+    check_ticks(tick_lower, tick_upper: tick_upper)
 
     let slot0 = store.slot0
     let tick_current_i = slot0.tick() as i256
@@ -381,7 +378,7 @@ uses (evm: mut Evm, store: mut PoolStore)
         let tick_spacing = config_tick_spacing(pool_config) as i256
         let max_liquidity = config_max_liquidity(pool_config)
         liquidity_before = store.liquidity
-        current_time = evm.timestamp().as_seconds().downcast_unchecked()
+        current_time = ctx.timestamp().as_seconds().downcast_unchecked()
         let observation = oracle::observe_single(
             time: current_time,
             seconds_ago: 0,
@@ -1019,7 +1016,6 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             let sqrt_price_x96 = evm.calldataload(4)
             assert(!store.slot0.is_initialized())
             require_msg(
-                mut evm,
                 condition: sqrt_price_x96 >= min_sqrt_ratio() && sqrt_price_x96 < max_sqrt_ratio(),
                 code: MSG_R,
                 len: 1,
@@ -1038,7 +1034,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             assert(word <= 0xffff)
             let observation_cardinality_next: u16 = word.downcast_unchecked()
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
             let old = slot0.observation_cardinality_next()
             let new = oracle::grow(
@@ -1074,7 +1070,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
         SnapshotCumulativesInside uses (mut evm, store) {
             let lower = decode_int24_word(evm.calldataload(4))
             let upper = decode_int24_word(evm.calldataload(36))
-            check_ticks(mut evm, tick_lower: lower, tick_upper: upper)
+            check_ticks(tick_lower: lower, tick_upper: upper)
 
             let (
                 _,
@@ -1168,7 +1164,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         SetFeeProtocol uses (ctx, mut call, mut evm, mut store, factory) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
             assert(evm.calldatasize() >= 68)
             let fee0_word = evm.calldataload(4)
@@ -1203,7 +1199,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         CollectProtocol uses (ctx, mut call, mut evm, mut store, factory, token0, token1) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
             assert(ctx.caller().word() == factory_owner(factory: factory))
 
@@ -1241,11 +1237,10 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         Flash uses (ctx, mut call, mut evm, mut store, token0, token1, pool_config) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
             let fee_protocol = slot0.fee_protocol()
             require_msg(
-                mut evm,
                 condition: store.liquidity != 0,
                 code: MSG_L,
                 len: 1,
@@ -1318,7 +1313,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         Swap uses (ctx, mut call, mut evm, mut store, token0, token1, pool_config) {
             let slot0_start = store.slot0
-            check_unlocked(mut evm, slot0_start.unlocked())
+            check_unlocked(slot0_start.unlocked())
             let recipient = Address::from_word_truncate(evm.calldataload(4))
             let zero_for_one = evm.calldataload(36) != 0
             let amount_specified = evm.calldataload(68)
@@ -1326,13 +1321,11 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             let data_offset = evm.calldataload(132)
             let data_start = 4 + data_offset
             require_msg(
-                mut evm,
                 condition: amount_specified != 0,
                 code: MSG_AS,
                 len: 2,
             )
             require_msg(
-                mut evm,
                 condition: if zero_for_one {
                     sqrt_price_limit_x96 < slot0_start.sqrt_price_x96()
                         && sqrt_price_limit_x96 > min_sqrt_ratio()
@@ -1553,7 +1546,6 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             )
             let balance_after = balance_of(token: input_token, account: ctx.address())
             require_msg(
-                mut evm,
                 condition: balance_before + amount_owed <= balance_after,
                 code: MSG_IIA,
                 len: 3,
@@ -1648,7 +1640,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         Mint uses (ctx, mut call, mut evm, mut store, token0, token1, pool_config) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
 
             let recipient = Address::from_word_truncate(evm.calldataload(4))
@@ -1688,7 +1680,6 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             if amount0 > 0 {
                 let balance0_after: u256 = balance_of(token: token0, account: ctx.address())
                 require_msg(
-                    mut evm,
                     condition: balance0_before + amount0 <= balance0_after,
                     code: MSG_M0,
                     len: 2,
@@ -1697,7 +1688,6 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
             if amount1 > 0 {
                 let balance1_after: u256 = balance_of(token: token1, account: ctx.address())
                 require_msg(
-                    mut evm,
                     condition: balance1_before + amount1 <= balance1_after,
                     code: MSG_M1,
                     len: 2,
@@ -1719,7 +1709,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         Burn uses (ctx, mut call, mut evm, mut store, pool_config) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
 
             let tick_lower: i32 = decode_int24_word(evm.calldataload(4)).downcast_unchecked()
@@ -1748,7 +1738,7 @@ pub contract UniswapV3Pool uses (ctx: Ctx, call: mut Call, evm: mut Evm) {
 
         Collect uses (ctx, mut evm, mut store, token0, token1) {
             let slot0 = store.slot0
-            check_unlocked(mut evm, slot0.unlocked())
+            check_unlocked(slot0.unlocked())
             store.slot0 = slot0.lock()
 
             let recipient = Address::from_word_truncate(evm.calldataload(4))

@@ -497,10 +497,10 @@ uses (evm: Evm)
     out
 }
 
-fn handle_observe_harness(return_gas: bool) -> !
-uses (evm: mut Evm, store: OracleStore)
+fn handle_observe_harness(return_gas: bool) -> MemBuffer
+uses (evm: Evm, store: OracleStore)
 {
-    let out = encode_observe(
+    encode_observe(
         return_gas,
         time: state_time(),
         tick: state_tick(),
@@ -509,7 +509,6 @@ uses (evm: mut Evm, store: OracleStore)
         cardinality: state_cardinality(),
         observations: ref store.observations,
     )
-    evm.return_data(data: out.span())
 }
 
 msg OracleTestMsg {
@@ -609,10 +608,12 @@ pub contract OracleTest uses (evm: mut Evm) {
         _ uses (mut evm, store) {
             let selector = evm.calldataload(0) >> 224
             if selector == 0x883bdbfd {
-                handle_observe_harness(return_gas: false)
+                let out = handle_observe_harness(return_gas: false)
+                evm.return_data(data: out.span())
             }
             if selector == 0x74e69cef {
-                handle_observe_harness(return_gas: true)
+                let out = handle_observe_harness(return_gas: true)
+                evm.return_data(data: out.span())
             }
 
             revert_empty()

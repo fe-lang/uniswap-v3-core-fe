@@ -1,4 +1,5 @@
 use std::evm::encode_abi_payload
+use std::abi::CalldataBytesView
 use std::abi::sol::{self, Int24, Uint160}
 use std::evm::{Address, Ctx, Evm, Log, Wei}
 use super::libraries::tick_bitmap::int_key
@@ -124,7 +125,7 @@ uses (evm: mut Evm)
     Bytes::from_payload(source: payload.span())
 }
 
-fn decode_sender(_ data: Bytes) -> Address uses (evm: Evm) {
+fn decode_sender(_ data: CalldataBytesView) -> Address {
     assert(data.len() >= 32)
     as_address(data.word_at(0))
 }
@@ -293,7 +294,7 @@ pub contract TestUniswapV3Callee uses (ctx: Ctx, evm: mut Evm) {
                 )
         }
 
-        UniswapV3SwapCallback { amount0Delta, amount1Delta, data }
+        UniswapV3SwapCallback { amount0Delta, amount1Delta, ref data }
         uses (ctx, mut evm)
         {
             let sender = decode_sender(data)
@@ -335,7 +336,7 @@ pub contract TestUniswapV3Callee uses (ctx: Ctx, evm: mut Evm) {
                 )
         }
 
-        UniswapV3MintCallback { amount0Owed, amount1Owed, data }
+        UniswapV3MintCallback { amount0Owed, amount1Owed, ref data }
         uses (ctx, mut evm)
         {
             let sender = decode_sender(data)
@@ -374,7 +375,7 @@ pub contract TestUniswapV3Callee uses (ctx: Ctx, evm: mut Evm) {
             )
         }
 
-        UniswapV3FlashCallback { fee0, fee1, data }
+        UniswapV3FlashCallback { fee0, fee1, ref data }
         uses (ctx, mut evm)
         {
             assert(data.len() >= 96)

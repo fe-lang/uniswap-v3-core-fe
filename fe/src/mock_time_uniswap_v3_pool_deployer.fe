@@ -1,3 +1,4 @@
+use core::ptr::MemBuffer
 use std::evm::packed::Packed
 use std::evm::encode_abi_payload
 use std::evm::{Address, Create, Evm, Log, RawOps, Wei}
@@ -61,8 +62,8 @@ fn emit_pool_deployed(_ pool: Address) uses (evm: mut Evm) {
 }
 
 #[arithmetic(unchecked)]
-fn return_parameters() uses (evm: mut Evm, parameters: Parameters) {
-    let out = encode_abi_payload(
+fn return_parameters() -> MemBuffer uses (parameters: Parameters) {
+    encode_abi_payload(
         (
             parameters.factory,
             parameters.token0,
@@ -71,7 +72,6 @@ fn return_parameters() uses (evm: mut Evm, parameters: Parameters) {
             parameters.packed >> 24,
         ),
     )
-    evm.return_data(data: out.span())
 }
 
 msg MockTimeUniswapV3PoolDeployerMsg {
@@ -86,7 +86,8 @@ pub contract MockTimeUniswapV3PoolDeployer uses (evm: mut Evm) {
     mut parameters: Parameters,
     recv MockTimeUniswapV3PoolDeployerMsg {
         Parameters uses (mut evm, parameters) {
-            return_parameters()
+            let out = return_parameters()
+            evm.return_data(data: out.span())
         }
 
         Deploy uses (mut evm, mut parameters) {

@@ -1,4 +1,5 @@
 use std::evm::encode_abi_payload
+use std::abi::CalldataBytesView
 use std::abi::sol::{self, Uint160}
 use std::evm::{Address, Ctx, Evm, Wei}
 
@@ -52,7 +53,7 @@ fn address_payload(_ sender: Address) -> Bytes uses (evm: mut Evm) {
     Bytes::from_payload(source: payload.span())
 }
 
-fn decode_sender(_ data: Bytes) -> Address uses (evm: Evm) {
+fn decode_sender(_ data: CalldataBytesView) -> Address {
     assert(data.len() >= 32)
     as_address(data.word_at(0))
 }
@@ -124,7 +125,7 @@ pub contract UniswapV3PoolSwapTest uses (ctx: Ctx, evm: mut Evm) {
             (amount0_delta, amount1_delta, Uint160 { val: sqrt_price_x96 })
         }
 
-        UniswapV3SwapCallback { amount0Delta, amount1Delta, data }
+        UniswapV3SwapCallback { amount0Delta, amount1Delta, ref data }
         uses (ctx, mut evm)
         {
             let sender = decode_sender(data)

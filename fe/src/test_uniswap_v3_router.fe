@@ -1,4 +1,5 @@
 use std::evm::encode_abi_payload
+use std::abi::CalldataBytesView
 use std::abi::sol::{self, Uint160}
 use std::evm::{Address, Ctx, Evm, Log, Wei}
 use super::libraries::safe_cast::to_int256
@@ -71,17 +72,17 @@ fn empty_pools_payload(payer: Address) -> Bytes uses (evm: mut Evm) {
     Bytes::from_payload(source: payload.span())
 }
 
-fn decode_payer(data: Bytes) -> Address uses (evm: Evm) {
+fn decode_payer(data: CalldataBytesView) -> Address {
     assert(data.len() >= 96)
     as_address(data.word_at(32))
 }
 
-fn decode_pool_count(data: Bytes) -> u256 uses (evm: Evm) {
+fn decode_pool_count(data: CalldataBytesView) -> u256 {
     assert(data.len() >= 96)
     data.word_at(64)
 }
 
-fn decode_first_pool(data: Bytes) -> Address uses (evm: Evm) {
+fn decode_first_pool(data: CalldataBytesView) -> Address {
     assert(data.len() >= 128)
     as_address(data.word_at(96))
 }
@@ -166,7 +167,7 @@ pub contract TestUniswapV3Router uses (ctx: Ctx, evm: mut Evm) {
                 )
         }
 
-        UniswapV3SwapCallback { amount0Delta, amount1Delta, data }
+        UniswapV3SwapCallback { amount0Delta, amount1Delta, ref data }
         uses (ctx, mut evm)
         {
             emit_swap_callback(amount0_delta: amount0Delta, amount1_delta: amount1Delta)
